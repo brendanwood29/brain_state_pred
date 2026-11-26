@@ -100,8 +100,8 @@ def get_ec(model, real_data, steps, pred_len, regions, pert_len, run, device):
             inp=pert_inputs,
             regions=region,
             length=pert_len,
-            strength=5,
-            how="impulse",
+            strength=None,
+            how="npi",
         )  # Replace the real signal with perturbed signal
 
         for _ in range(pred_len):
@@ -127,8 +127,8 @@ def get_ec(model, real_data, steps, pred_len, regions, pert_len, run, device):
 def main(cfg: DictConfig | ListConfig):
 
     # inputs
-    label_file = "data/utils/region_labels.txt"
-    json_file = "splits/splits_like-npi/train.json"
+    label_file = "data/utils/400p_labels.txt"
+    json_file = "splits/splits_400p/val.json"
 
     with open(label_file, "r") as f:
         labels = f.readlines()
@@ -148,21 +148,24 @@ def main(cfg: DictConfig | ListConfig):
 
     model = npi_model_getter(cfg.model.name, **cfg.model.kwargs)
     model = load_trained_model(model, run.joinpath("models", "final_model.pt"))
-    ecs = get_ec(
-        model=model,
-        real_data=torch.tensor(test_data),
-        steps=cfg.data.train.step,
-        pred_len=10,
-        regions=[[i] for i in range(len(labels))],
-        pert_len=8,
-        run=run,
-        device=cfg.device,
-    )
+    model.eval()
+    with torch.no_grad():
+        ecs = get_ec(
+            model=model.to(cfg.device),
+            real_data=torch.tensor(test_data, dtype=torch.float),
+            steps=cfg.data.train.step,
+            pred_len=5,
+            regions=[[i] for i in range(len(labels))],
+            pert_len=8,
+            run=run,
+            device=cfg.device,
+        )
 
     ecs = np.permute_dims(
         ecs, (1, 2, 0, 3)
     )  # permute to (starting_point, pred_len, perturbed_region, output_region)
     ecs = ecs.mean(axis=0)
+    run.joinpath("ecs", "ec_mats").mkdir(parents=True, exist_ok=True)
     for i in range(ecs.shape[0]):
         pd.DataFrame(ecs[i], index=labels, columns=labels).to_csv(
             run.joinpath("ecs", "ec_mats", f"ec_{i}.csv")
@@ -171,7 +174,6 @@ def main(cfg: DictConfig | ListConfig):
     pd.DataFrame(ec, index=labels, columns=labels).to_csv(run.joinpath("ecs", "ec.csv"))
 
     ec[np.eye(ec.shape[0]).astype(bool)] = 0
-    ec /= ec.max()
     sns.heatmap(
         ec,
         cmap="RdBu_r",

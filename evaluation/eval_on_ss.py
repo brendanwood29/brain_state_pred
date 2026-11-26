@@ -17,8 +17,8 @@ from utils import (
 def main(cfg):
 
     # inputs
-    label_file = "data/utils/region_labels.txt"
-    json_file = "splits/splits_like-npi/train.json"
+    label_file = "data/utils/400p_labels.txt"
+    json_file = "splits/splits_400p/val.json"
 
     with open(json_file, "r") as f:
         data = json.load(f)
@@ -33,12 +33,13 @@ def main(cfg):
 
     model = npi_model_getter(cfg.model.name, **cfg.model.kwargs)
     model = load_trained_model(model, run.joinpath("models", "final_model.pt"))
+    model.eval()
 
     with torch.no_grad():
         evaluate_on_train_end(
             cfg=cfg,
-            test_data=torch.tensor(test_data),
-            model=model,
+            test_data=torch.tensor(test_data).to(cfg.device),
+            model=model.to(cfg.device),
             label_file=label_file,
             device=cfg.device,
         )

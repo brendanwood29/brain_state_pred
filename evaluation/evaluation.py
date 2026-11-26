@@ -378,7 +378,7 @@ def evaluate_on_train_end(
         )
         model_fc = get_model_fc(recon, cfg.data.train.step)
 
-    real_fc = get_connectome(test_data.cpu().numpy())
+    real_fc = get_connectome(real_data)
 
     plot_trace_imgs(real_data, recon, run.joinpath("figures"), "signal")
     plot_trace_imgs(
@@ -395,12 +395,10 @@ def evaluate_on_train_end(
     )
     df.at[run.name, "recon_err"] = recon_err
     df.at[run.name, "recon_r"] = get_pearson_avg(
-        get_signal_r(np.array(test_data), recon, cfg.data.train.step)
+        get_signal_r(real_data, recon, cfg.data.train.step)
     )
     df.at[run.name, "psd_r"] = get_pearson_avg(
-        get_psd_r(
-            np.array(test_data), recon, tr=cfg.data.target_tr, steps=cfg.data.train.step
-        )
+        get_psd_r(real_data, recon, tr=cfg.data.target_tr, steps=cfg.data.train.step)
     )
 
     nominal_dtw, norm_dtw = get_dtw(real_data, recon, cfg.data.train.step)
@@ -408,11 +406,11 @@ def evaluate_on_train_end(
     df.at[run.name, "norm_dtw"] = norm_dtw
 
     parallel_plotting(
-        recon, test_data, run, "all_traces", input_len=cfg.data.train.step
+        recon, real_data, run, "all_traces", input_len=cfg.data.train.step
     )
     parallel_plotting(
         np.abs(np.fft.rfft(recon, axis=0)),
-        np.abs(np.fft.rfft(test_data, axis=0)),
+        np.abs(np.fft.rfft(real_data, axis=0)),
         run,
         "all_rfft",
     )
