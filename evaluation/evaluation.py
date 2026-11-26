@@ -1,5 +1,6 @@
 import shutil
 from pathlib import Path
+from typing import Literal
 
 import matplotlib
 import numpy as np
@@ -337,6 +338,7 @@ def evaluate_on_train_end(
     model: torch.nn.Module,
     label_file: str | Path,
     device: str,
+    eval_method: Literal["ours", "npi"] = "ours",
 ):
 
     work_dir = Path(cfg.work_dir)
@@ -360,18 +362,20 @@ def evaluate_on_train_end(
     if run.name in df.index.to_list():
         return
 
-    model.eval()
-    model.to(device)
-    # recon, real_data, recon_err = get_recon_npi_method(
-    #     model, test_data, cfg.data.train.step, device, mean, std
-    # )
-    recon, real_data, recon_err = get_recon(
-        model, test_data, cfg.data.train.step, device
-    )
-    model_fc = get_model_fc_npi_method(
-        model, cfg.data.train.step, 1200, len(labels), device
-    )
-    # model_fc = get_model_fc(recon, cfg.data.train.step)
+    if eval_method == "npi":
+        recon, real_data, recon_err = get_recon_npi_method(
+            model, test_data, cfg.data.train.step, device
+        )
+        model_fc = get_model_fc_npi_method(
+            model, cfg.data.train.step, 1200, len(labels), device
+        )
+
+    elif eval_method == "ours":
+        recon, real_data, recon_err = get_recon(
+            model, test_data, cfg.data.train.step, device
+        )
+        model_fc = get_model_fc(recon, cfg.data.train.step)
+
     real_fc = ConnectivityMeasure(kind="correlation").fit_transform(
         test_data.cpu().numpy()
     )[0]
