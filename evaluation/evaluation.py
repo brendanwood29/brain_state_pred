@@ -1,4 +1,5 @@
 import shutil
+import warnings
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +17,7 @@ from scipy.signal import welch
 from scipy.stats import pearsonr
 
 matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 from joblib import Parallel, delayed
 from omegaconf.dictconfig import DictConfig
@@ -122,25 +124,13 @@ def get_model_fc_npi_method(model, steps, sim_data_length, num_regions, device):
     outputs = torch.vstack(outputs)
     outputs = torch.nan_to_num(outputs, nan=0.0, posinf=5, neginf=-5)
 
-    try:
-        connectome = ConnectivityMeasure(kind="correlation").fit_transform(
-            outputs.cpu().numpy()
-        )
-        return connectome[0]
-    except ValueError:
-        connectome = np.zeros((outputs.shape[1], outputs.shape[1]))
-        return connectome
+    return get_connectome(outputs.cpu().numpy())
 
 
 def get_model_fc(pred_signal, steps):
 
     pred = pred_signal[steps:]
-    try:
-        connectome = ConnectivityMeasure(kind="correlation").fit_transform(pred)
-        return connectome[0]
-    except ValueError:
-        connectome = np.zeros((pred_signal.shape[1], pred_signal.shape[1]))
-        return connectome
+    return get_connectome(pred)
 
 
 def get_signal_r(real_data, recon, steps):
@@ -332,6 +322,18 @@ def plot_corr(real_fc, model_fc, r, p, run):
     plt.close()
 
 
+def get_connectome(mat):
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=FutureWarning)
+        try:
+            connectome = ConnectivityMeasure(kind="correlation").fit_transform(mat)
+            return connectome[0]
+        except ValueError:
+            connectome = np.zeros((mat.shape[1], mat.shape[1]))
+            return connectome
+
+
 def evaluate_on_train_end(
     cfg: DictConfig | ListConfig,
     test_data: torch.Tensor,
@@ -376,9 +378,7 @@ def evaluate_on_train_end(
         )
         model_fc = get_model_fc(recon, cfg.data.train.step)
 
-    real_fc = ConnectivityMeasure(kind="correlation").fit_transform(
-        test_data.cpu().numpy()
-    )[0]
+    real_fc = get_connectome(test_data.cpu().numpy())
 
     plot_trace_imgs(real_data, recon, run.joinpath("figures"), "signal")
     plot_trace_imgs(
