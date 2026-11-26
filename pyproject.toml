@@ -101,6 +101,6 @@ select = ["E", "F", "I"]
 exclude = ["**/.git", "**/venv", "**/.venv", "**/__pycache__", "**/data_*"]
 
 [tool.ty.environment]
-extra-paths = ["./pytorch_trainer/src/pytorch_trainer/"]
+extra-paths = ["./pytorch_trainer/src/"]
 python = "./.venv"
 
