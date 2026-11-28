@@ -337,6 +337,7 @@ def get_connectome(mat):
 def evaluate_on_train_end(
     cfg: DictConfig | ListConfig,
     test_data: torch.Tensor,
+    tr: float,
     model: torch.nn.Module,
     label_file: str | Path,
     device: str,
@@ -398,7 +399,7 @@ def evaluate_on_train_end(
         get_signal_r(real_data, recon, cfg.data.train.step)
     )
     df.at[run.name, "psd_r"] = get_pearson_avg(
-        get_psd_r(real_data, recon, tr=cfg.data.target_tr, steps=cfg.data.train.step)
+        get_psd_r(real_data, recon, tr=tr, steps=cfg.data.train.step)
     )
 
     nominal_dtw, norm_dtw = get_dtw(real_data, recon, cfg.data.train.step)
