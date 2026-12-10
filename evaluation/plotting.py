@@ -5,10 +5,54 @@ from typing import Dict
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import pingouin as pg
 import seaborn as sns
 from statannotations.Annotator import Annotator
+
+
+def boxplot_with_stars_two_models(
+    models: Dict[str, pd.DataFrame],
+    variable: str,
+    stat_test: partial[pd.DataFrame],
+    save_path: Path,
+    fname: str,
+):
+    # Make figure object
+    plt.figure(figsize=(12, 10))
+    ax = plt.gca()
+
+    names = list(models.keys())
+    assert len(names) == 2, "Only works for 2 models"
+    names.sort()
+    df = pd.concat([x for x in models.values()], ignore_index=True)
+    df = df.sort_values("Scan")
+    x = df[df["Model"] == names[0]][variable].to_numpy()
+    y = df[df["Model"] == names[1]][variable].to_numpy()
+    result = stat_test(x=x, y=y)
+
+    p_val = result["p_val"].iloc[0]
+    annotator = Annotator(
+        ax,
+        [(names[0], names[1])],
+        data=df,
+        x="Model",
+        y=variable,
+        order=names,
+    )
+    annotator.configure(hide_non_significant=True, text_format="simple", loc="outside")
+    annotator.set_pvalues([p_val])
+    df[variable] = df[variable].apply(lambda x: np.tanh(x))
+    sns.boxplot(data=df, x="Model", y=variable, order=names, ax=ax)
+    annotator.annotate()
+
+    plt.ylabel(f"{variable}")
+    # plt.xticks(rotation=15, ha="right")
+    plt.tight_layout()
+    save_path.mkdir(parents=True, exist_ok=True)
+    plt.savefig(save_path.joinpath(f"{fname}.svg"))
+    plt.close()
 
 
 def boxplot_with_stars(
@@ -18,9 +62,11 @@ def boxplot_with_stars(
     save_path: Path,
     fname: str,
     ph_test: partial[pd.DataFrame] | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
 ):
     # Make figure object
-    plt.figure(figsize=(12, 10))
+    plt.figure(figsize=(13, 11))
     ax = plt.gca()
 
     names = list(models.keys())
@@ -52,13 +98,16 @@ def boxplot_with_stars(
             hide_non_significant=True, text_format="simple", loc="outside"
         )
         annotator.set_pvalues(p_vals)
+        df["psd_r"] = df["psd_r"].apply(lambda x: np.tanh(x))
+        df["r"] = df["r"].apply(lambda x: np.tanh(x))
         sns.boxplot(data=df, x="Model", y=variable, order=names, ax=ax)
         annotator.annotate()
     else:
         sns.boxplot(data=df, x="Model", y=variable, order=names, ax=ax)
 
-    plt.ylabel(f"{variable}")
-    plt.xticks(rotation=15, ha="right")
+    plt.xlabel(f"{xlabel}") if xlabel is not None else plt.xlabel("Model")
+    plt.ylabel(f"{ylabel}") if ylabel is not None else plt.ylabel(f"{variable}")
+    # plt.xticks(rotation=15, ha="right")
     plt.tight_layout()
     save_path.mkdir(parents=True, exist_ok=True)
     plt.savefig(save_path.joinpath(f"{fname}.svg"))
@@ -68,41 +117,97 @@ def boxplot_with_stars(
 def main():
 
     model_paths = {
-        "mamba_rnn": "results/mamba_rnn_new/mamba_rnn_new.csv",
-        "baseline_rnn": "results/baseline_rnn/baseline_rnn.csv",
-        # "baseline": "results/baseline_val_set/baseline_val_set.csv",
-        # "mamba": "results/block_state-(4, 32)_d_conv-2_expand-4/block_state-(4, 32)_d_conv-2_expand-4.csv",
-        # "transformer": "results/transformer_val_set/transformer_val_set.csv",
-        # "mamba_recursive": "results/recursive_with_fc/recursive_with_fc.csv",
+        # "Baseline": "results/baseline_val_set/baseline_val_set.csv",
+        # "Tranformer": "results/transformer_val-set_new-model/transformer_val-set_new-model.csv",
+        # "Tranformer No Recursion": "results/transformer_val-set_no-recurse/transformer_val-set_no-recurse.csv",
+        # "Mamba": "results/mamba_val-set_new-model/mamba_val-set_new-model.csv",
+        # "Mamba No Recursion": "results/mamba_val-set_no-recurse/mamba_val-set_no-recurse.csv",
+        "Baseline": "results/baseline_new-wbm_tr-720_npi-val/baseline_new-wbm_tr-720_npi-val.csv",
+        "Mamba": "results/mamba_new-wbm_tr-720_actually-more-step_val/mamba_new-wbm_tr-720_actually-more-step_val.csv",
     }
-    metrics = ["r", "psd_r"]
-    save_path = Path("./figs/rnn")
+    metrics = {
+        "r": "FC Correlation",
+        "psd_r": "PSD Correlation",
+        "recon_err": "Mean Squared Error",
+        "norm_dtw": "Normalized DTW Distance",
+        "ec_corr": "EC Correlation",
+    }
+    save_path = Path("./figs/EC_VAL")
 
-    stat_test_kwargs = {
-        "within": "Model",
-        "subject": "Scan",
-        "correction": True,
-        "detailed": True,
-    }
-    ph_kwargs = {"within": "Model", "subject": "Scan", "padjust": "fdr_bh"}
+    stat_test = pg.wilcoxon
+    # stat_test = pg.friedman
+    stat_test_kwargs = {}
+    # stat_test_kwargs = {
+    #     "subject": "Scan",
+    #     "within": "Model",
+    #     "method": "f",
+    #     # "correction": True,
+    #     # "detailed": True,
+    # }
+
+    # ph_test = pg.pairwise_tests
+    # ph_kwargs = {
+    #     "subject": "Scan",
+    #     "within": "Model",
+    #     "padjust": "fdr_bh",
+    #     "parametric": False,
+    # }
 
     models = {}
+    idx = []
     for model, path in model_paths.items():
         df = pd.read_csv(path)
+
+        # insert model name
         df.insert(df.shape[1], "Model", [model] * df.shape[0])
+
+        # outlier filter
+        df = df[df["recon_err"] < 20]
+        # df = df[df["norm_dtw"] < 4]
+
+        # Apply Fisher to all correlation coeffs
+        df["ec_corr"] = df["ec_corr"].apply(
+            lambda x: np.tanh(np.clip(x, a_min=-0.999, a_max=0.999))
+        )
+        df["psd_r"] = df["psd_r"].apply(
+            lambda x: np.arctanh(np.clip(x, a_min=-0.999, a_max=0.999))
+        )
+        df["r"] = df["r"].apply(
+            lambda x: np.arctanh(np.clip(x, a_min=-0.999, a_max=0.999))
+        )
+
+        for metric in metrics:
+            result = pg.normality(df[metric].to_numpy())
+            print(f"{model} - {metric}: {result.at[0, 'normal']}")
+        # Grab which scans it has
+        idx.append(set(df["Scan"].tolist()))
         models[model] = df
 
+    # Trim dfs to just common scans
+    idx = list(set.intersection(*idx))
+    for k, v in models.items():
+        v = v[v["Scan"].isin(idx)]
+        models[k] = v
+
     for metric in metrics:
-        stat_test_kwargs["dv"] = metric
-        ph_kwargs["dv"] = metric
-        boxplot_with_stars(
+        # stat_test_kwargs["dv"] = metric
+        # ph_kwargs["dv"] = metric
+        boxplot_with_stars_two_models(
             models=models,
             variable=metric,
-            stat_test=partial(pg.rm_anova, **stat_test_kwargs),
-            # ph_test=partial(pg.pairwise_tests, **ph_kwargs),
+            stat_test=partial(stat_test, **stat_test_kwargs),
             save_path=save_path,
             fname=metric,
         )
+        # boxplot_with_stars(
+        #     models=models,
+        #     variable=metric,
+        #     stat_test=partial(stat_test, **stat_test_kwargs),
+        #     ph_test=partial(ph_test, **ph_kwargs),
+        #     save_path=save_path,
+        #     fname=metric,
+        #     ylabel=metrics[metric],
+        # )
 
 
 if __name__ == "__main__":
