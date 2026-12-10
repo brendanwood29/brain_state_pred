@@ -43,11 +43,13 @@ def main(cfg):
     if cfg.seed is not None:
         fix_seeds(42)
 
-    # with open("splits/splits_like-npi/train.json", "r") as f:
-    with open("splits/splits_66p_old-wbm/train.json", "r") as f:
+    json_file = cfg.data.json_file
+    label_file = cfg.data.label_file
+    with open(json_file, "r") as f:
         data = json.load(f)
+    input_csv_list = [data[sub]["ses-V1"] for sub in data]
     # input_csv_list = [data[sub]["ses-3T"] for sub in data]
-    input_csv_list = [data[sub]["ses-1"] for sub in data]
+    # input_csv_list = [data[sub]["ses-1"] for sub in data]
     for inp in tqdm(input_csv_list):
         subject = Path(inp["file_path"])
         tr = inp["tr"]
@@ -63,8 +65,6 @@ def main(cfg):
         train_data, test_data = split_single_subject(
             subject, cfg.data.train_proportion, tr, cfg.data.target_tr
         )
-        # train_data = train_data[:800]
-        # test_data = test_data[:100]
 
         train_dataset = BaselineDataset(
             train_data,
@@ -89,7 +89,7 @@ def main(cfg):
                     test_dataset.data,
                     cfg.data.target_tr if cfg.data.target_tr is not None else tr,
                     trainer.model,
-                    label_file="data/utils/66p_labels.txt",
+                    label_file=label_file,
                     device=trainer.trainer_device,
                     eval_method="npi",
                 )
