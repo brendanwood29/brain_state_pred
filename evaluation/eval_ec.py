@@ -18,17 +18,22 @@ from utils import (
 
 def main(cfg: DictConfig | ListConfig, use_ccep: bool = False):
 
-    # inputs
-    json_file = "splits/splits_66p_new-wbm/train.json"
+    json_file = cfg.data.json_file
 
+    # load json
     with open(json_file, "r") as f:
         data = json.load(f)
+
+    # Get subject stuff
     subject = get_sub_info(cfg.run_name, data)
     scan = Path(subject["file_path"])
     run = Path(cfg.work_dir).joinpath(cfg.run_name)
 
+    # load df
+    df = pd.read_csv(run.parent.joinpath(run.parent.name + ".csv"), index_col=0)
+
     if use_ccep:
-        real_ec_path = Path("validation/val_data/amplitude__mad.txt")
+        real_ec_path = Path("validation/val_data/amplitude__median.txt")
         with open("data/utils/reorder_for_ccep.txt", "r") as f:
             new_order = f.readlines()
         new_order = [int(x.removesuffix("\n")) for x in new_order]
@@ -47,10 +52,17 @@ def main(cfg: DictConfig | ListConfig, use_ccep: bool = False):
 
     flat_real, flat_model = process_ec_flat(real_ec, model_ec)
     r, p = pearsonr(flat_model, flat_real)
+    df.at[cfg.run_name, "ec_corr"] = r
     plot_ec_corr(flat_model, flat_real, r, p, run.joinpath("figures"))
+
+    row_corr = get_row_corr(real_ec, model_ec)
+    col_corr = get_col_corr(real_ec, model_ec)
+    df.at[cfg.run_name, "ec_row_corr"] = row_corr
+    df.at[cfg.run_name, "ec_col_corr"] = col_corr
 
     real_ec, model_ec = process_ec_mat(real_ec, model_ec)
     plot_ec_diff(model_ec, real_ec, run.joinpath("figures"))
+    df.to_csv(run.parent.joinpath(run.parent.name + ".csv"))
 
 
 def remove_diag(arr):
@@ -125,8 +137,8 @@ def process_ec_mat(real_ec: np.ndarray, model_ec: np.ndarray):
     np.fill_diagonal(model_ec, 0)
     np.fill_diagonal(real_ec, 0)
     mask = np.isnan(real_ec)
-    model_mask = model_ec <= 0
-    mask = np.logical_or(mask, model_mask)
+    # model_mask = model_ec <= 0
+    # mask = np.logical_or(mask, model_mask)
 
     model_ec[mask] = 0
     real_ec[mask] = 0
@@ -141,8 +153,8 @@ def process_ec_flat(real_ec: np.ndarray, model_ec: np.ndarray):
 
     np.fill_diagonal(real_ec, np.nan)
     mask = np.isnan(real_ec)
-    model_mask = model_ec <= 0
-    mask = np.logical_or(mask, model_mask)
+    # model_mask = model_ec <= 0
+    # mask = np.logical_or(mask, model_mask)
     model_ec = model_ec[~mask]
     real_ec = real_ec[~mask]
 
@@ -150,6 +162,36 @@ def process_ec_flat(real_ec: np.ndarray, model_ec: np.ndarray):
     real_ec /= np.abs(real_ec).max()
 
     return real_ec, model_ec
+
+
+def get_col_corr(real_ec: np.ndarray, model_ec: np.ndarray):
+
+    np.fill_diagonal(real_ec, np.nan)
+    mask = np.isnan(real_ec)
+
+    rs = []
+    for col in range(real_ec.shape[1]):
+        model_ec_col = model_ec[:, col][~mask[:, col]]
+        real_ec_col = real_ec[:, col][~mask[:, col]]
+        if len(real_ec_col) > 2:
+            r, _ = pearsonr(model_ec_col, real_ec_col)
+            rs.append(r)
+    return get_pearson_avg(rs)
+
+
+def get_row_corr(real_ec: np.ndarray, model_ec: np.ndarray):
+
+    np.fill_diagonal(real_ec, np.nan)
+    mask = np.isnan(real_ec)
+
+    rs = []
+    for row in range(real_ec.shape[0]):
+        model_ec_row = model_ec[row][~mask[row]]
+        real_ec_row = real_ec[row][~mask[row]]
+        if len(real_ec_row) > 2:
+            r, _ = pearsonr(model_ec_row, real_ec_row)
+            rs.append(r)
+    return get_pearson_avg(rs)
 
 
 def get_pearson_avg(arr, axis=None):
@@ -162,4 +204,4 @@ def get_pearson_avg(arr, axis=None):
 if __name__ == "__main__":
     fix_seeds()
     cfg = get_config()
-    main(cfg)
+    main(cfg, False)
