@@ -173,8 +173,8 @@ def compute_ec_from_csvs(run: Path, steps: int):
 def main(cfg: DictConfig | ListConfig):
 
     # inputs
-    label_file = "data/utils/66p_labels.txt"
-    json_file = "splits/splits_66p_new-wbm/train.json"
+    json_file = cfg.data.json_file
+    label_file = cfg.data.label_file
     recompute = True
 
     with open(label_file, "r") as f:
