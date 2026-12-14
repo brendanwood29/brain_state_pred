@@ -1,13 +1,8 @@
 import math
-from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 import torch
-from scipy import signal
 from scipy.io import loadmat
-from scipy.stats.mstats import winsorize
 
 # Globals
 device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
@@ -157,50 +152,6 @@ def main():
         np.savetxt(
             "./sim_data/real_EC_seed_" + "{:03d}".format(random_seed) + ".txt", realEC
         )
-
-
-def bandpass(data, low, high, fs, order=4):
-    ny = fs / 2
-    low = low / ny
-    high = high / ny
-    b, a = signal.butter(order, (low, high), btype="bandpass")  # type: ignore
-    return signal.filtfilt(b, a, data, axis=0).copy()
-
-
-def organize_data():
-    data_path = Path(
-        "WBM_simulation_data/sim_data/dynamics_raw_T_8640_TR_720_seed_000.txt"
-    )
-    ec = Path("WBM_simulation_data/sim_data/real_EC_seed_000.txt")
-
-    data = np.loadtxt(data_path)
-    ec = np.loadtxt(ec)
-
-    save_path = Path("data/data_66p/wbm_sim/sub-01/ses-1/func")
-    save_path.mkdir(parents=True, exist_ok=True)
-
-    data = data[21:]
-    data = winsorize(data, limits=[0.05, 0.05], axis=0)
-    data = bandpass(data, 0.01, 0.1, 1 / 0.72)
-
-    data = pd.DataFrame(data)
-    cols = data.columns
-    for col in cols:
-        data[col] = (data[col] - data[col].mean()) / data[col].std()
-
-    plt.figure()
-    plt.plot(data[0][:80])
-    plt.savefig("test.png")
-
-    data.to_csv(save_path.joinpath("sub-01_ses-1_cleaned-timeseries.csv"))
-    ec = pd.DataFrame(ec)
-    ec.to_csv(save_path.joinpath("sub-01_ses-1_EC.csv"))
-
-
-def plot_data(data):
-    plt.figure()
-    plt.plot(data[0].to_numpy()[20:])
-    plt.savefig("test.png")
 
 
 if __name__ == "__main__":

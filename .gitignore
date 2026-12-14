@@ -1,7 +1,7 @@
 # Environments
 .venv/
 __pycache__/
-*data*/
+**/*data*/
 temp*
 .vscode/
 splits*/
